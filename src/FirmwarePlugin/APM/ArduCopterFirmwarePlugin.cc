@@ -1,0 +1,183 @@
+/****************************************************************************
+ *
+ * (c) 2009-2020 QGROUNDCONTROL PROJECT <http://www.qgroundcontrol.org>
+ *
+ * QGroundControl is licensed according to the terms in the file
+ * COPYING.md in the root of the source code directory.
+ *
+ ****************************************************************************/
+
+
+/// @file
+///     @author Don Gagne <don@thegagnes.com>
+
+#include "ArduCopterFirmwarePlugin.h"
+#include "QGCApplication.h"
+#include "MissionManager.h"
+#include "ParameterManager.h"
+
+#include <QRegularExpression>
+
+bool ArduCopterFirmwarePlugin::_remapParamNameIntialized = false;
+FirmwarePlugin::remapParamNameMajorVersionMap_t ArduCopterFirmwarePlugin::_remapParamName;
+
+APMCopterMode::APMCopterMode(uint32_t mode, bool settable) :
+    APMCustomMode(mode, settable)
+{
+    setEnumToStringMapping({
+        { STABILIZE,    "Stabilize"},
+        { ACRO,         "Acro"},
+        { ALT_HOLD,     "Altitude Hold"},
+        { AUTO,         "Auto"},
+        { GUIDED,       "Guided"},
+        { LOITER,       "Loiter"},
+        { RTL,          "RTL"},
+        { CIRCLE,       "Circle"},
+        { LAND,         "Land"},
+        { DRIFT,        "Drift"},
+        { SPORT,        "Sport"},
+        { FLIP,         "Flip"},
+        { AUTOTUNE,     "Autotune"},
+        { POS_HOLD,     "Position Hold"},
+        { BRAKE,        "Brake"},
+        { THROW,        "Throw"},
+        { AVOID_ADSB,   "Avoid ADSB"},
+        { GUIDED_NOGPS, "Guided No GPS"},
+        { SMART_RTL,    "Smart RTL"},
+        { FLOWHOLD,     "Flow Hold" },
+#if 0
+    // Follow me not ready for Stable
+        { FOLLOW,       "Follow" },
+#endif
+        { ZIGZAG,       "ZigZag" },
+    });
+}
+
+ArduCopterFirmwarePlugin::ArduCopterFirmwarePlugin(void)
+{
+    // DhakshaGroundControl: only Loiter, Guided, Auto, Altitude Hold, RTL and Stabilize
+    // are offered in the flight mode menu, in this order. The other modes stay listed (not
+    // settable) so they are still named correctly when the vehicle reports them and so the
+    // Land/Brake/Smart RTL actions keep working.
+    setSupportedModes({
+        APMCopterMode(APMCopterMode::LOITER,        true),
+        APMCopterMode(APMCopterMode::GUIDED,        true),
+        APMCopterMode(APMCopterMode::AUTO,          true),
+        APMCopterMode(APMCopterMode::ALT_HOLD,      true),
+        APMCopterMode(APMCopterMode::RTL,           true),
+        APMCopterMode(APMCopterMode::STABILIZE,     true),
+        APMCopterMode(APMCopterMode::ACRO,          false),
+        APMCopterMode(APMCopterMode::CIRCLE,        false),
+        APMCopterMode(APMCopterMode::LAND,          false),
+        APMCopterMode(APMCopterMode::DRIFT,         false),
+        APMCopterMode(APMCopterMode::SPORT,         false),
+        APMCopterMode(APMCopterMode::FLIP,          false),
+        APMCopterMode(APMCopterMode::AUTOTUNE,      false),
+        APMCopterMode(APMCopterMode::POS_HOLD,      false),
+        APMCopterMode(APMCopterMode::BRAKE,         false),
+        APMCopterMode(APMCopterMode::THROW,         false),
+        APMCopterMode(APMCopterMode::AVOID_ADSB,    false),
+        APMCopterMode(APMCopterMode::GUIDED_NOGPS,  false),
+        APMCopterMode(APMCopterMode::SMART_RTL,     false),
+        APMCopterMode(APMCopterMode::FLOWHOLD,      false),
+#if 0
+    // Follow me not ready for Stable
+        APMCopterMode(APMCopterMode::FOLLOW,        false),
+#endif
+        APMCopterMode(APMCopterMode::ZIGZAG,        false),
+    });
+
+    if (!_remapParamNameIntialized) {
+        FirmwarePlugin::remapParamNameMap_t& remapV3_6 = _remapParamName[3][6];
+
+        remapV3_6["BATT_AMP_PERVLT"] =  QStringLiteral("BATT_AMP_PERVOL");
+        remapV3_6["BATT2_AMP_PERVLT"] = QStringLiteral("BATT2_AMP_PERVOL");
+        remapV3_6["BATT_LOW_MAH"] =     QStringLiteral("FS_BATT_MAH");
+        remapV3_6["BATT_LOW_VOLT"] =    QStringLiteral("FS_BATT_VOLTAGE");
+        remapV3_6["BATT_FS_LOW_ACT"] =  QStringLiteral("FS_BATT_ENABLE");
+        remapV3_6["PSC_ACCZ_P"] =       QStringLiteral("ACCEL_Z_P");
+        remapV3_6["PSC_ACCZ_I"] =       QStringLiteral("ACCEL_Z_I");
+
+        FirmwarePlugin::remapParamNameMap_t& remapV3_7 = _remapParamName[3][7];
+
+        remapV3_7["BATT_ARM_VOLT"] =    QStringLiteral("ARMING_VOLT_MIN");
+        remapV3_7["BATT2_ARM_VOLT"] =   QStringLiteral("ARMING_VOLT2_MIN");
+        remapV3_7["RC7_OPTION"] =       QStringLiteral("CH7_OPT");
+        remapV3_7["RC8_OPTION"] =       QStringLiteral("CH8_OPT");
+        remapV3_7["RC9_OPTION"] =       QStringLiteral("CH9_OPT");
+        remapV3_7["RC10_OPTION"] =      QStringLiteral("CH10_OPT");
+        remapV3_7["RC11_OPTION"] =      QStringLiteral("CH11_OPT");
+        remapV3_7["RC12_OPTION"] =      QStringLiteral("CH12_OPT");
+
+        FirmwarePlugin::remapParamNameMap_t& remapV4_0 = _remapParamName[4][0];
+
+        remapV4_0["TUNE_MIN"] = QStringLiteral("TUNE_HIGH");
+        remapV3_7["TUNE_MAX"] = QStringLiteral("TUNE_LOW");
+
+        _remapParamNameIntialized = true;
+    }
+}
+
+/// Restrict the FLTMODE1..FLTMODE6 parameter choices (Vehicle Setup > Flight Modes and any other
+/// editor of these parameters) to the settable flight modes, in the same order and with the same
+/// names as the toolbar flight mode menu.
+FactMetaData* ArduCopterFirmwarePlugin::_getMetaDataForFact(QObject* parameterMetaData, const QString& name, FactMetaData::ValueType_t type, MAV_TYPE vehicleType)
+{
+    FactMetaData* metaData = APMFirmwarePlugin::_getMetaDataForFact(parameterMetaData, name, type, vehicleType);
+
+    static const QRegularExpression flightModeParamRegExp(QStringLiteral("^FLTMODE[1-6]$"));
+    if (!metaData || !flightModeParamRegExp.match(name).hasMatch() || metaData->enumValues().isEmpty()) {
+        return metaData;
+    }
+
+    const QVariantList allValues = metaData->enumValues();
+    QStringList  strings;
+    QVariantList values;
+    for (const APMCustomMode& mode : supportedModes()) {
+        if (!mode.canBeSet()) {
+            continue;
+        }
+        for (const QVariant& value : allValues) {
+            if (value.toUInt() == mode.modeAsInt()) {
+                strings << mode.modeString();
+                values  << value;
+                break;
+            }
+        }
+    }
+    if (!values.isEmpty()) {
+        metaData->setEnumInfo(strings, values);
+    }
+
+    return metaData;
+}
+
+int ArduCopterFirmwarePlugin::remapParamNameHigestMinorVersionNumber(int majorVersionNumber) const
+{
+    // Remapping supports up to 3.7
+    return majorVersionNumber == 3 ? 7 : Vehicle::versionNotSetValue;
+}
+
+void ArduCopterFirmwarePlugin::guidedModeLand(Vehicle* vehicle)
+{
+    _setFlightModeAndValidate(vehicle, "Land");
+}
+
+bool ArduCopterFirmwarePlugin::multiRotorCoaxialMotors(Vehicle* vehicle)
+{
+    Q_UNUSED(vehicle);
+    return _coaxialMotors;
+}
+
+bool ArduCopterFirmwarePlugin::multiRotorXConfig(Vehicle* vehicle)
+{
+    return vehicle->parameterManager()->getParameter(FactSystem::defaultComponentId, "FRAME")->rawValue().toInt() != 0;
+}
+
+#if 0
+    // Follow me not ready for Stable
+void ArduCopterFirmwarePlugin::sendGCSMotionReport(Vehicle* vehicle, FollowMe::GCSMotionReport& motionReport, uint8_t estimatationCapabilities)
+{
+    _sendGCSMotionReport(vehicle, motionReport, estimatationCapabilities);
+}
+#endif

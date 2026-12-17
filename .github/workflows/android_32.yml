@@ -1,0 +1,229 @@
+# Builds this repository's QGroundControl 4.2.x as Android APKs:
+#   armeabi-v7a - 32-bit ARM, for the SIYI MK15 and phones
+#   arm64-v8a   - 64-bit ARM, for 64-bit tablets and phones
+#   x86_64      - for the Android emulator on PCs
+# Mirrors upstream's v4.2.x android_32_release.yml toolchain
+# (Qt 5.15.2, qmake, NDK r21, GStreamer 1.18.x) on a current Linux runner.
+#
+# Signing: set the repository secrets ANDROID_KEYSTORE_BASE64 (base64 of a
+# keystore whose key alias is "qgc", key password = store password) and
+# ANDROID_KEYSTORE_PASSWORD so every build is signed with the same key and
+# installs over the previous one.
+# Without them each build gets a throwaway key and must replace an earlier
+# install by uninstalling it first.
+name: Android
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      allow_no_video:
+        description: 'Build without video streaming if GStreamer cannot be downloaded'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  BASE_VERSION: v4.2.3
+  ALLOW_NO_VIDEO: ${{ inputs.allow_no_video || false }}
+  QT_VERSION: 5.15.2
+  NDK_VERSION: 21.4.7075529
+  SDK_PLATFORM: android-30
+  SDK_BUILD_TOOLS: 30.0.3
+  GST_VERSION: 1.18.5
+
+jobs:
+  build:
+    name: Android ${{ matrix.abi }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [armeabi-v7a, arm64-v8a, x86_64]
+    env:
+      ANDROID_ABI: ${{ matrix.abi }}
+      ARTIFACT: DhakshaGroundControl-${{ matrix.abi }}.apk
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      # QGCCommon.pri derives the app version from `git describe`. If the
+      # base tag is missing, recreate it on the upstream import (root) commit.
+      - name: Ensure version tag
+        run: |
+          git fetch --tags --force
+          if ! git describe --tags --match 'v[0-9]*' > /dev/null 2>&1; then
+            git -c user.name=ci -c user.email=ci@localhost \
+              tag -a "${BASE_VERSION}" "$(git rev-list --max-parents=0 HEAD)" -m "QGroundControl ${BASE_VERSION} (upstream import)"
+          fi
+          git describe --tags
+
+      # Gradle 5.5.1 bundled with Qt 5.15.2's Android template needs JDK <= 12.
+      - name: Set up JDK 11
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+
+      - name: Install Android SDK components
+        run: |
+          sdkmanager="${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" --install "ndk;${NDK_VERSION}" "platforms;${SDK_PLATFORM}" "build-tools;${SDK_BUILD_TOOLS}" > /dev/null
+          echo "ANDROID_NDK_ROOT=${ANDROID_SDK_ROOT}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${ANDROID_SDK_ROOT}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Install Qt ${{ env.QT_VERSION }} for Android
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: android
+          arch: android
+          dir: ${{ runner.temp }}
+          modules: qtcharts
+          cache: true
+
+      # jcenter() in Qt 5.15's Gradle template is no longer reliable.
+      - name: Replace jcenter in Qt Android Gradle template
+        run: |
+          template="${QT_ROOT_DIR}/src/android/templates/build.gradle"
+          sed -i 's/jcenter()/mavenCentral()/g' "$template"
+          grep -n -A3 'repositories' "$template"
+
+      # QGC 4.2.x hardcodes gstreamer-1.0-android-universal-1.18.5 at the source
+      # root. 1.18.5 is no longer hosted upstream, so fall back to the closest
+      # still-published release and unpack it under the expected name.
+      # The GStreamer server is sometimes unreachable for a while: keep the unpacked release in the cache
+      - name: Cache GStreamer for Android
+        id: gst-cache
+        uses: actions/cache@v4
+        with:
+          path: gstreamer-1.0-android-universal-${{ env.GST_VERSION }}
+          key: gstreamer-android-for-qgc42-v1
+
+      - name: Install GStreamer for Android
+        if: steps.gst-cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://gstreamer.freedesktop.org/data/pkg/android"
+          gst_dir="gstreamer-1.0-android-universal-${GST_VERSION}"
+          echo "Published GStreamer Android releases:"
+          curl -fsSL -A "qgc-v4-android-build" "${base}/" | grep -o 'href="1\.[0-9.]*/"' | tr '\n' ' ' || true
+          echo
+          # 1.22 and later do not compile with QGC 4.2's qmlglsink (newer glib, volatile g_once_init_enter)
+          for version in "$GST_VERSION" 1.18.6 1.20.7 1.20.6 1.20.5; do
+            tarball="gstreamer-1.0-android-universal-${version}.tar.xz"
+            url="${base}/${version}/${tarball}"
+            echo "Trying ${url}"
+            if curl -fL --retry 8 --retry-all-errors --retry-delay 10 -A "qgc-v4-android-build" -o "$tarball" "$url"; then
+              mkdir "$gst_dir"
+              tar xf "$tarball" -C "$gst_dir"
+              rm "$tarball"
+              ls "$gst_dir"
+              if [ "$version" != "$GST_VERSION" ]; then
+                echo "::warning::GStreamer ${GST_VERSION} is no longer published; using ${version} instead."
+              fi
+              echo "GST_USED_VERSION=${version}" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          if [ "$ALLOW_NO_VIDEO" = "true" ]; then
+            echo "::warning::GStreamer unavailable; building WITHOUT video streaming support."
+            exit 0
+          fi
+          echo "::error::No usable GStreamer Android release found. Re-run with allow_no_video to build without video."
+          exit 1
+
+      - name: qmake
+        run: |
+          mkdir -p "${RUNNER_TEMP}/build"
+          cd "${RUNNER_TEMP}/build"
+          qmake -r "${GITHUB_WORKSPACE}/qgroundcontrol.pro" -spec android-clang \
+            CONFIG+=StableBuild \
+            ANDROID_ABIS="${ANDROID_ABI}" \
+            ANDROID_SDK_BUILD_TOOLS_REVISION="${SDK_BUILD_TOOLS}"
+
+      - name: Build
+        working-directory: ${{ runner.temp }}/build
+        run: make -j"$(nproc)"
+
+      # Sign with the repository keystore when configured, otherwise with a
+      # throwaway key. Uninstall any Play Store QGC before installing.
+      - name: Package and sign APK
+        working-directory: ${{ runner.temp }}/build
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > qgc.keystore
+            storepass="$KEYSTORE_PASSWORD"
+          else
+            echo "::warning::No signing keystore secret; signing with a throwaway key (uninstall the previous build before installing this one)."
+            storepass="$(openssl rand -hex 16)"
+            keytool -genkeypair -noprompt -keystore qgc.keystore -alias qgc \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=QGroundControl CI" \
+              -storepass "$storepass" -keypass "$storepass"
+          fi
+          make apk_install_target INSTALL_ROOT=android-build
+          androiddeployqt --verbose \
+            --input android-QGroundControl-deployment-settings.json \
+            --output android-build \
+            --android-platform "${SDK_PLATFORM}" \
+            --release \
+            --sign qgc.keystore qgc --storepass "$storepass"
+          mkdir -p package
+          cp android-build/build/outputs/apk/release/android-build-release-signed.apk "package/${ARTIFACT}"
+          ls -la package
+
+      # The app library before androiddeployqt strips it: tools/dhaksha/dhaksha_log.py uses it to name every
+      # function in a crash report of this build
+      - name: Keep crash symbols
+        working-directory: ${{ runner.temp }}/build
+        run: |
+          lib=$(find . -name "libQGroundControl_${ANDROID_ABI}.so" -not -path "./android-build/*" -printf '%s %p\n' \
+                | sort -n | tail -n 1 | cut -d' ' -f2-)
+          if [ -z "$lib" ]; then
+            echo "::warning::App library not found: no crash symbols for this build"
+            exit 0
+          fi
+          mkdir -p symbols
+          xz -T0 -6 -c "$lib" > "symbols/DhakshaGroundControl-${ANDROID_ABI}-symbols.so.xz"
+          ls -la "$lib" symbols
+
+      - name: Upload crash symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: DhakshaGroundControl-symbols-${{ env.ANDROID_ABI }}-${{ github.sha }}
+          path: ${{ runner.temp }}/build/symbols/
+          if-no-files-found: warn
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DhakshaGroundControl-${{ env.ANDROID_ABI }}-${{ github.sha }}
+          path: ${{ runner.temp }}/build/package/${{ env.ARTIFACT }}
+          if-no-files-found: error
