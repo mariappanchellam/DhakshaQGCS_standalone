@@ -891,6 +891,16 @@ Rectangle {
                                         }
                                     }
                                 }
+
+                                QGCLabel {
+                                    text:       qsTr("Auto Fit")
+                                    visible:    !ScreenTools.isMobile
+                                }
+                                FactCheckBox {
+                                    text:       qsTr("Scale the interface to fit the window")
+                                    fact:       QGroundControl.settingsManager.appSettings.autoFitUI
+                                    visible:    !ScreenTools.isMobile
+                                }
                             }
                         }
 
