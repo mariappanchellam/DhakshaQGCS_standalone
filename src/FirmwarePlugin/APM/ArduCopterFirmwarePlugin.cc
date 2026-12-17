@@ -55,8 +55,8 @@ APMCopterMode::APMCopterMode(uint32_t mode, bool settable) :
 
 ArduCopterFirmwarePlugin::ArduCopterFirmwarePlugin(void)
 {
-    // DhakshaGroundControl: only Loiter, Guided, Auto, Altitude Hold, RTL and Stabilize
-    // are offered in the flight mode menu, in this order. The other modes stay listed (not
+    // DhakshaGroundControl: only Loiter, Guided, Auto, Altitude Hold and RTL are offered
+    // in the flight mode menu, in this order. The other modes stay listed (not
     // settable) so they are still named correctly when the vehicle reports them and so the
     // Land/Brake/Smart RTL actions keep working.
     setSupportedModes({
@@ -65,7 +65,7 @@ ArduCopterFirmwarePlugin::ArduCopterFirmwarePlugin(void)
         APMCopterMode(APMCopterMode::AUTO,          true),
         APMCopterMode(APMCopterMode::ALT_HOLD,      true),
         APMCopterMode(APMCopterMode::RTL,           true),
-        APMCopterMode(APMCopterMode::STABILIZE,     true),
+        APMCopterMode(APMCopterMode::STABILIZE,     false),
         APMCopterMode(APMCopterMode::ACRO,          false),
         APMCopterMode(APMCopterMode::CIRCLE,        false),
         APMCopterMode(APMCopterMode::LAND,          false),
