@@ -28,7 +28,7 @@ defaults:
 env:
   BASE_VERSION: v4.2.3
   QT_VERSION: 5.15.2
-  GST_VERSION: 1.18.5
+  GST_VERSION: 1.18.6
   INSTALLER: DhakshaGroundControl-windows-installer.exe
   PORTABLE: DhakshaGroundControl-windows-portable.zip
 
