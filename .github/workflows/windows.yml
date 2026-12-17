@@ -1,0 +1,163 @@
+# Builds DhakshaGroundControl for 64-bit Windows 10/11, using upstream
+# v4.2.x's Windows toolchain (Qt 5.15.2 MSVC, qmake, GStreamer 1.18 MSVC).
+# Artifacts: the NSIS installer, and a portable zip of the same files.
+# On main the files are also published to the rolling "latest" release.
+name: Windows
+
+on:
+  push:
+    branches:
+      - main
+      - 'build/**'
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: cmd
+
+env:
+  BASE_VERSION: v4.2.3
+  QT_VERSION: 5.15.2
+  GST_VERSION: 1.18.5
+  INSTALLER: DhakshaGroundControl-windows-installer.exe
+  PORTABLE: DhakshaGroundControl-windows-portable.zip
+
+jobs:
+  build:
+    name: Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 150
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      # QGCCommon.pri derives the app version from `git describe`. If the
+      # base tag is missing, recreate it on the upstream import (root) commit.
+      - name: Ensure version tag
+        shell: bash
+        run: |
+          git fetch --tags --force
+          if ! git describe --tags --match 'v[0-9]*' > /dev/null 2>&1; then
+            git -c user.name=ci -c user.email=ci@localhost \
+              tag -a "${BASE_VERSION}" "$(git rev-list --max-parents=0 HEAD)" -m "QGroundControl ${BASE_VERSION} (upstream import)"
+          fi
+          git describe --tags
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2019_64
+          dir: ${{ runner.temp }}
+          modules: qtcharts
+          cache: true
+
+      - name: Cache GStreamer installers
+        id: gst-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}\gst
+          key: gstreamer-msvc-x86_64-${{ env.GST_VERSION }}
+
+      - name: Download GStreamer ${{ env.GST_VERSION }}
+        if: steps.gst-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'gst'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $base = "https://gstreamer.freedesktop.org/data/pkg/windows/$env:GST_VERSION/msvc"
+          foreach ($name in "gstreamer-1.0-msvc-x86_64-$env:GST_VERSION.msi", "gstreamer-1.0-devel-msvc-x86_64-$env:GST_VERSION.msi") {
+            Invoke-WebRequest -Uri "$base/$name" -OutFile (Join-Path $dir $name) -MaximumRetryCount 5 -RetryIntervalSec 20
+          }
+          Get-ChildItem $dir
+
+      # ADDLOCAL=ALL includes the restricted (x264) and devel parts. Installs to C:\gstreamer\1.0\msvc_x86_64,
+      # where src/VideoReceiver/VideoReceiver.pri looks for it.
+      - name: Install GStreamer
+        run: |
+          start /wait msiexec /package "%RUNNER_TEMP%\gst\gstreamer-1.0-msvc-x86_64-%GST_VERSION%.msi" /passive ADDLOCAL=ALL
+          start /wait msiexec /package "%RUNNER_TEMP%\gst\gstreamer-1.0-devel-msvc-x86_64-%GST_VERSION%.msi" /passive ADDLOCAL=ALL
+          dir C:\gstreamer\1.0\msvc_x86_64\lib\gstreamer-1.0\gstx264.dll C:\gstreamer\1.0\msvc_x86_64\lib\gstreamer-1.0\gstrtmp2.dll
+
+      - name: Install NSIS and jom
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) { choco install nsis -y --no-progress }
+          Invoke-WebRequest -Uri 'https://download.qt.io/official_releases/jom/jom.zip' -OutFile "$env:RUNNER_TEMP\jom.zip" -MaximumRetryCount 5 -RetryIntervalSec 20
+          Expand-Archive "$env:RUNNER_TEMP\jom.zip" -DestinationPath "$env:RUNNER_TEMP\jom"
+
+      - name: Set up Visual Studio shell
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: qmake
+        run: |
+          mkdir "%RUNNER_TEMP%\build"
+          cd /d "%RUNNER_TEMP%\build"
+          rem AirMap: its SDK download (github.com/airmap/platform-sdk) no longer exists.
+          qmake -r "%GITHUB_WORKSPACE%\qgroundcontrol.pro" CONFIG+=installer CONFIG+=StableBuild DEFINES+=DISABLE_AIRMAP
+
+      - name: Build
+        working-directory: ${{ runner.temp }}\build
+        run: '"%RUNNER_TEMP%\jom\jom.exe" -j4'
+
+      - name: Package
+        working-directory: ${{ runner.temp }}\build
+        shell: pwsh
+        run: |
+          Get-ChildItem staging -Filter *.exe
+          Move-Item staging\QGroundControl-installer.exe "$env:RUNNER_TEMP\$env:INSTALLER"
+          Remove-Item staging\*.pdb, staging\*.ilk, staging\*.lib, staging\*.exp -ErrorAction SilentlyContinue
+          Compress-Archive -Path staging\* -DestinationPath "$env:RUNNER_TEMP\$env:PORTABLE"
+          Get-Item "$env:RUNNER_TEMP\$env:INSTALLER", "$env:RUNNER_TEMP\$env:PORTABLE"
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: DhakshaGroundControl-windows-installer-${{ github.sha }}
+          path: ${{ runner.temp }}\${{ env.INSTALLER }}
+          if-no-files-found: error
+
+      - name: Upload portable zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: DhakshaGroundControl-windows-portable-${{ github.sha }}
+          path: ${{ runner.temp }}\${{ env.PORTABLE }}
+          if-no-files-found: error
+
+      # Fixed download links: releases/download/latest/<file>
+      - name: Publish to the latest release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=latest
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "DhakshaGroundControl (latest build)" \
+              --notes "Latest Windows and Android builds of main. Each upload replaces the previous file." || true
+          fi
+          gh release upload "$TAG" "${RUNNER_TEMP}/${INSTALLER}" "${RUNNER_TEMP}/${PORTABLE}" --repo "$GITHUB_REPOSITORY" --clobber
+          echo "Installer: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${INSTALLER}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Portable:  https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${PORTABLE}" >> "$GITHUB_STEP_SUMMARY"

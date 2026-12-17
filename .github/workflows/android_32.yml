@@ -53,6 +53,8 @@ jobs:
     name: Android ${{ matrix.abi }}
     runs-on: ubuntu-22.04
     timeout-minutes: 120
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -227,3 +229,18 @@ jobs:
           name: DhakshaGroundControl-${{ env.ANDROID_ABI }}-${{ github.sha }}
           path: ${{ runner.temp }}/build/package/${{ env.ARTIFACT }}
           if-no-files-found: error
+
+      # Fixed download links: releases/download/latest/<file>
+      - name: Publish to the latest release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=latest
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "DhakshaGroundControl (latest build)" \
+              --notes "Latest Windows and Android builds of main. Each upload replaces the previous file." || true
+          fi
+          gh release upload "$TAG" "${RUNNER_TEMP}/build/package/${ARTIFACT}" --repo "$GITHUB_REPOSITORY" --clobber
+          echo "APK: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ARTIFACT}" >> "$GITHUB_STEP_SUMMARY"
