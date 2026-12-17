@@ -93,10 +93,20 @@ jobs:
       # ADDLOCAL=ALL includes the restricted (x264) and devel parts. Installs to C:\gstreamer\1.0\msvc_x86_64,
       # where src/VideoReceiver/VideoReceiver.pri looks for it.
       - name: Install GStreamer
+        shell: pwsh
         run: |
-          start /wait msiexec /package "%RUNNER_TEMP%\gst\gstreamer-1.0-msvc-x86_64-%GST_VERSION%.msi" /passive ADDLOCAL=ALL
-          start /wait msiexec /package "%RUNNER_TEMP%\gst\gstreamer-1.0-devel-msvc-x86_64-%GST_VERSION%.msi" /passive ADDLOCAL=ALL
-          dir C:\gstreamer\1.0\msvc_x86_64\lib\gstreamer-1.0\gstx264.dll C:\gstreamer\1.0\msvc_x86_64\lib\gstreamer-1.0\gstrtmp2.dll
+          foreach ($name in "gstreamer-1.0-msvc-x86_64-$env:GST_VERSION.msi", "gstreamer-1.0-devel-msvc-x86_64-$env:GST_VERSION.msi") {
+            $msi = Join-Path $env:RUNNER_TEMP "gst\$name"
+            $log = Join-Path $env:RUNNER_TEMP "$name.log"
+            $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart', 'ADDLOCAL=ALL', 'INSTALLDIR=C:\gstreamer\', '/l*v', "`"$log`"")
+            Write-Host "$name exit code $($p.ExitCode)"
+            if ($p.ExitCode -ne 0) { Get-Content $log -Tail 60; exit 1 }
+          }
+          Get-ChildItem C:\gstreamer -Depth 2 -Directory | Select-Object -ExpandProperty FullName
+          $plugins = 'C:\gstreamer\1.0\msvc_x86_64\lib\gstreamer-1.0'
+          foreach ($plugin in 'gstx264.dll', 'gstrtmp2.dll', 'gstflv.dll', 'gstapp.dll') {
+            if (-not (Test-Path (Join-Path $plugins $plugin))) { Write-Host "::error::Missing $plugin"; exit 1 }
+          }
 
       - name: Install NSIS and jom
         shell: pwsh
