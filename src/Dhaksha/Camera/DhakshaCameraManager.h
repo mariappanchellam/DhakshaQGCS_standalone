@@ -2,7 +2,7 @@
  *
  * DhakshaGroundControl: owns the single active gimbal camera.
  *
- * The operator picks the camera (Skydroid or SIYI ZR10) plus its IP and
+ * The operator picks the camera (Skydroid C10-C14, SIYI ZR10 or SIYI ZT6) plus its IP and
  * RTSP URL once; the choice is stored when applied and, on every start-up,
  * the manager creates the matching DhakshaGimbalCamera and points QGC's video
  * stream at the camera's RTSP URL so video starts automatically. Until a
@@ -31,6 +31,7 @@ public:
         VendorNone = 0,
         VendorSkydroid,
         VendorZr10,             ///< SIYI ZR10 on the RC's Ethernet, SIYI's own protocol
+        VendorZt6,              ///< SIYI ZT6 zoom + thermal on the RC's Ethernet, SIYI's own protocol
         VendorCount
     };
     Q_ENUM(Vendor)
@@ -62,7 +63,7 @@ public:
     Q_PROPERTY(DhakshaGimbalCamera* camera      READ camera                         NOTIFY cameraChanged)
     Q_PROPERTY(int  gimbalMaxSpeed  READ gimbalMaxSpeed WRITE setGimbalMaxSpeed NOTIFY gimbalMaxSpeedChanged)  ///< Degrees per second at full joystick, 10..60
     Q_PROPERTY(bool gimbalControlsShown READ gimbalControlsShown WRITE setGimbalControlsShown NOTIFY gimbalControlsShownChanged) ///< Joystick, centre and tilt-down buttons on the Fly View, saved
-    Q_PROPERTY(QStringList thermalPaletteNames READ thermalPaletteNames CONSTANT)
+    Q_PROPERTY(QStringList thermalPaletteNames READ thermalPaletteNames NOTIFY vendorChanged)   ///< The selected camera's night palettes
     Q_PROPERTY(int  thermalPalette  READ thermalPalette WRITE setThermalPalette NOTIFY thermalPaletteChanged)  ///< Night camera palette, saved; sent when chosen and when the camera connects
     Q_PROPERTY(int  videoMode       READ videoMode      WRITE setVideoMode      NOTIFY videoModeChanged)       ///< VideoMode, saved per camera; used from the next apply()
     Q_PROPERTY(bool nativeVideoSupported READ nativeVideoSupported CONSTANT)                                    ///< The fast player works on this platform (Android)
@@ -97,7 +98,7 @@ public:
     void                    setGimbalMaxSpeed(int degreesPerSecond);
     bool                    gimbalControlsShown() const;
     void                    setGimbalControlsShown(bool shown);
-    static QStringList      thermalPaletteNames();
+    QStringList             thermalPaletteNames() const;
     int                     thermalPalette() const;
     void                    setThermalPalette(int palette);
     static constexpr int    kMinGimbalSpeed = 10;
@@ -163,6 +164,7 @@ signals:
     void videoRestartRequested();
 
 private:
+    QString _thermalPaletteKey() const;
     explicit DhakshaCameraManager(QObject* parent = nullptr);
 
     void _loadVendorSettings    ();

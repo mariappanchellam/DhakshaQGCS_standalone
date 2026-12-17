@@ -384,8 +384,8 @@ Rectangle {
                             QGCLabel { text: qsTr("Camera Vendor") }
                             QGCComboBox {
                                 Layout.preferredWidth:  _comboFieldWidth
-                                // The fleet's two cameras: Skydroid (vendor 1) and SIYI ZR10 (vendor 2)
-                                model:                  [ "Skydroid", "ZR10" ]
+                                // Skydroid C10-C14 (vendor 1), SIYI ZR10 (vendor 2) and SIYI ZT6 (vendor 3)
+                                model:                  [ "Skydroid (C10 / C12 / C13 / C14)", "SIYI ZR10", "SIYI ZT6" ]
                                 currentIndex:           DhakshaCameraManager.vendor - 1
                                 onActivated:            DhakshaCameraManager.vendor = index + 1
                             }
@@ -420,11 +420,11 @@ Rectangle {
 
                             QGCLabel {
                                 text:       qsTr("Night Palette")
-                                visible:    DhakshaCameraManager.vendor === 1
+                                visible:    DhakshaCameraManager.vendor === 1 || DhakshaCameraManager.vendor === 3
                             }
                             QGCComboBox {
                                 Layout.preferredWidth:  _comboFieldWidth
-                                visible:                DhakshaCameraManager.vendor === 1
+                                visible:                DhakshaCameraManager.vendor === 1 || DhakshaCameraManager.vendor === 3
                                 model:                  DhakshaCameraManager.thermalPaletteNames
                                 currentIndex:           DhakshaCameraManager.thermalPalette
                                 onActivated:            DhakshaCameraManager.thermalPalette = index
