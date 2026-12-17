@@ -98,7 +98,7 @@ public slots:
     virtual void startRecording(const QString& videoFile, FILE_FORMAT format);
     virtual void stopRecording(void);
     virtual void takeScreenshot(const QString& imageFile);
-    void setLiveStreamTap(bool enabled) override { _liveStreamTap = enabled; }
+    virtual void setLiveStreamTap(bool enabled) { _liveStreamTap = enabled; }
 
 protected slots:
     virtual void _watchdog(void);
