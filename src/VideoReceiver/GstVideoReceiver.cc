@@ -15,6 +15,7 @@
  */
 
 #include "GstVideoReceiver.h"
+#include "GstLiveStreamer.h"
 
 #include <QDebug>
 #include <QSettings>
@@ -32,6 +33,9 @@ QGC_LOGGING_CATEGORY(VideoReceiverLog, "VideoReceiverLog")
 // _source-->_tee
 //              |
 //              +-->queue-->_recorderValve[-->_fileSink]
+//
+// With the live stream tap on (main camera receiver), every buffer entering the
+// tee is also handed to GstLiveStreamer, which streams it from its own pipeline.
 //
 
 GstVideoReceiver::GstVideoReceiver(QObject* parent)
@@ -1463,12 +1467,12 @@ GstVideoReceiver::_padProbe(GstElement* element, GstPad* pad, gpointer user_data
 GstPadProbeReturn
 GstVideoReceiver::_teeProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_data)
 {
-    Q_UNUSED(pad)
-    Q_UNUSED(info)
-
     if(user_data != nullptr) {
         GstVideoReceiver* pThis = static_cast<GstVideoReceiver*>(user_data);
         pThis->_noteTeeFrame();
+        if (pThis->_liveStreamTap.load(std::memory_order_relaxed)) {
+            GstLiveStreamer::pushTeeBuffer(pad, GST_PAD_PROBE_INFO_BUFFER(info));
+        }
     }
 
     return GST_PAD_PROBE_OK;

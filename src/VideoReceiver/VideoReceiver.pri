@@ -101,7 +101,14 @@ LinuxBuild {
             -lgstmpegtsdemux \
             -lgstandroidmedia \
             -lgstopengl \
-            -lgsttcp
+            -lgsttcp \
+            -lgstapp \
+            -lgstflv \
+            -lgstrtmp2 \
+            -lgstvideoconvert \
+            -lgstvideoscale \
+            -lgstvideorate \
+            -lgstvideotestsrc
 
         # Rest of GStreamer dependencies
         LIBS += -L$$GST_ROOT/lib \
@@ -142,13 +149,15 @@ VideoEnabled {
     HEADERS += \
         $$PWD/GStreamer.h \
         $$PWD/GstVideoReceiver.h \
+        $$PWD/GstLiveStreamer.h \
         $$PWD/VideoReceiver.h
 
     SOURCES += \
         $$PWD/gstqgcvideosinkbin.c \
         $$PWD/gstqgc.c \
         $$PWD/GStreamer.cc \
-        $$PWD/GstVideoReceiver.cc
+        $$PWD/GstVideoReceiver.cc \
+        $$PWD/GstLiveStreamer.cc
 
     include($$PWD/../../qmlglsink.pri)
 } else {

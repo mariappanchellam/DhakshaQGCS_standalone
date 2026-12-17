@@ -12,6 +12,7 @@ FlyViewToolStrip                1.0 FlyViewToolStrip.qml
 FlyViewToolStripActionList      1.0 FlyViewToolStripActionList.qml
 FlyViewVideo                    1.0 FlyViewVideo.qml
 DhakshaCameraControls           1.0 DhakshaCameraControls.qml
+DhakshaLiveButton               1.0 DhakshaLiveButton.qml
 DhakshaPipCamera                1.0 DhakshaPipCamera.qml
 FlyViewWidgetLayer              1.0 FlyViewWidgetLayer.qml
 GuidedActionActionList          1.0 GuidedActionActionList.qml

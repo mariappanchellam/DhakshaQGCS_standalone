@@ -75,4 +75,7 @@ public slots:
     virtual void startRecording(const QString& videoFile, FILE_FORMAT format) = 0;
     virtual void stopRecording(void) = 0;
     virtual void takeScreenshot(const QString& imageFile) = 0;
+
+    // DhakshaGroundControl: hand the received (encoded) video to the live streamer; set on the main camera receiver
+    virtual void setLiveStreamTap(bool enabled) { Q_UNUSED(enabled) }
 };

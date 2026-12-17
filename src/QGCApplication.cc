@@ -89,6 +89,7 @@
 #include "ShapeFileHelper.h"
 #include "DhakshaCameraManager.h"
 #include "DhakshaFlightLog.h"
+#include "DhakshaLiveStream.h"
 #include "DhakshaVideoItem.h"
 #include "QGCFileDownload.h"
 #include "FirmwareImage.h"
@@ -539,6 +540,7 @@ void QGCApplication::_initCommon()
     qmlRegisterSingletonType<DhakshaCameraManager>      ("QGroundControl.DhakshaCamera",            1, 0, "DhakshaCameraManager",   DhakshaCameraManager::qmlSingletonFactory);
     qmlRegisterUncreatableType<DhakshaGimbalCamera>     ("QGroundControl.DhakshaCamera",            1, 0, "DhakshaGimbalCamera",    kRefOnly);
     qmlRegisterType<DhakshaVideoItem>                   ("QGroundControl.DhakshaCamera",            1, 0, "DhakshaVideoItem");
+    qmlRegisterSingletonType<DhakshaLiveStream>         ("QGroundControl.DhakshaLive",              1, 0, "DhakshaLiveStream",      DhakshaLiveStream::qmlSingletonFactory);
 
     // Although this should really be in _initForNormalAppBoot putting it here allowws us to create unit tests which pop up more easily
     if(QFontDatabase::addApplicationFont(":/fonts/opensans") < 0) {

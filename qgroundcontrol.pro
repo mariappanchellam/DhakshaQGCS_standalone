@@ -589,6 +589,7 @@ HEADERS += \
     src/Dhaksha/Camera/SiyiGimbalCamera.h \
     src/Dhaksha/Camera/SiyiZt6GimbalCamera.h \
     src/Dhaksha/Video/DhakshaFlightLog.h \
+    src/Dhaksha/Video/DhakshaLiveStream.h \
     src/Dhaksha/Video/DhakshaNativePlayer.h \
     src/Dhaksha/Video/DhakshaRtspClient.h \
     src/Dhaksha/Video/DhakshaVideoItem.h \
@@ -853,6 +854,7 @@ SOURCES += \
     src/Dhaksha/Camera/SiyiGimbalCamera.cc \
     src/Dhaksha/Camera/SiyiZt6GimbalCamera.cc \
     src/Dhaksha/Video/DhakshaFlightLog.cc \
+    src/Dhaksha/Video/DhakshaLiveStream.cc \
     src/Dhaksha/Video/DhakshaNativePlayer.cc \
     src/Dhaksha/Video/DhakshaRtspClient.cc \
     src/Dhaksha/Video/DhakshaVideoItem.cc \

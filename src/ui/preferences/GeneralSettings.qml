@@ -24,6 +24,7 @@ import QGroundControl.Palette               1.0
 import QGroundControl.Controllers           1.0
 import QGroundControl.SettingsManager       1.0
 import QGroundControl.DhakshaCamera         1.0
+import QGroundControl.DhakshaLive           1.0
 
 Rectangle {
     id:                 _root
@@ -539,6 +540,116 @@ Rectangle {
                                 text:       qsTr("Apply and Start Video")
                                 primary:    true
                                 onClicked:  DhakshaCameraManager.apply()
+                            }
+                        }
+                    }
+
+                    // DhakshaGroundControl: live streaming to the Dhaksha video server (replaces DhakshaKey)
+                    Item { width: 1; height: _margins; visible: DhakshaLiveStream.available }
+                    QGCLabel {
+                        color:      QGroundControl.globalPalette.buttonBorder   // Dhaksha skin: yellow section headings
+                        text:       qsTr("Live Stream")
+                        visible:    DhakshaLiveStream.available
+                    }
+                    Rectangle {
+                        Layout.preferredHeight: liveStreamGrid.height + (_margins * 2)
+                        Layout.preferredWidth:  liveStreamGrid.width + (_margins * 2)
+                        color:                  qgcPal.windowShade
+                        Layout.fillWidth:       true
+                        visible:                DhakshaLiveStream.available
+
+                        GridLayout {
+                            id:                         liveStreamGrid
+                            anchors.margins:            _margins
+                            anchors.top:                parent.top
+                            anchors.left:               parent.left
+                            columns:                    2
+                            rowSpacing:                 _margins
+                            columnSpacing:              _margins
+
+                            QGCLabel { text: qsTr("Server") }
+                            QGCTextField {
+                                Layout.preferredWidth:  _comboFieldWidth
+                                text:                   DhakshaLiveStream.serverIp
+                                enabled:                DhakshaLiveStream.customUrl === ""
+                                onEditingFinished:      DhakshaLiveStream.serverIp = text
+                            }
+
+                            QGCLabel { text: qsTr("Stream Name") }
+                            QGCTextField {
+                                Layout.preferredWidth:  _comboFieldWidth
+                                text:                   DhakshaLiveStream.streamName
+                                enabled:                DhakshaLiveStream.customUrl === ""
+                                placeholderText:        qsTr("drone1")
+                                onEditingFinished:      DhakshaLiveStream.streamName = text
+                            }
+
+                            QGCLabel { text: qsTr("Password") }
+                            QGCTextField {
+                                Layout.preferredWidth:  _comboFieldWidth
+                                text:                   DhakshaLiveStream.password
+                                enabled:                DhakshaLiveStream.customUrl === ""
+                                echoMode:               TextInput.Password
+                                onEditingFinished:      DhakshaLiveStream.password = text
+                            }
+
+                            QGCLabel { text: qsTr("Quality") }
+                            QGCComboBox {
+                                Layout.preferredWidth:  _comboFieldWidth * 1.3
+                                model:                  DhakshaLiveStream.qualityNames
+                                currentIndex:           DhakshaLiveStream.quality
+                                onActivated:            DhakshaLiveStream.quality = index
+                            }
+
+                            QGCLabel { text: qsTr("Custom Address") }
+                            QGCTextField {
+                                Layout.preferredWidth:  _comboFieldWidth * 1.6
+                                text:                   DhakshaLiveStream.customUrl
+                                placeholderText:        qsTr("Optional: full rtmp:// address")
+                                onEditingFinished:      DhakshaLiveStream.customUrl = text
+                            }
+
+                            Item { width: 1; height: 1 }
+                            QGCCheckBox {
+                                text:       qsTr("Send a test picture instead of the camera")
+                                checked:    DhakshaLiveStream.testVideo
+                                onClicked:  DhakshaLiveStream.testVideo = checked
+                            }
+
+                            QGCLabel { text: qsTr("Upload To") }
+                            QGCLabel {
+                                Layout.maximumWidth:    _comboFieldWidth * 1.6
+                                wrapMode:               Text.WrapAnywhere
+                                text:                   DhakshaLiveStream.displayUrl !== "" ? DhakshaLiveStream.displayUrl : qsTr("Set the server and stream name")
+                            }
+
+                            QGCLabel {
+                                text:       qsTr("Watch At")
+                                visible:    DhakshaLiveStream.watchUrl !== ""
+                            }
+                            QGCLabel {
+                                Layout.maximumWidth:    _comboFieldWidth * 1.6
+                                wrapMode:               Text.WrapAnywhere
+                                visible:                DhakshaLiveStream.watchUrl !== ""
+                                text:                   DhakshaLiveStream.watchUrl
+                            }
+
+                            QGCLabel {
+                                text:       qsTr("Status")
+                                visible:    DhakshaLiveStream.status !== ""
+                            }
+                            QGCLabel {
+                                Layout.maximumWidth:    _comboFieldWidth * 1.6
+                                wrapMode:               Text.WordWrap
+                                visible:                DhakshaLiveStream.status !== ""
+                                text:                   DhakshaLiveStream.status
+                            }
+
+                            Item { width: 1; height: 1 }
+                            QGCButton {
+                                text:       DhakshaLiveStream.wanted ? qsTr("Stop Live Stream") : qsTr("Go Live")
+                                primary:    !DhakshaLiveStream.wanted
+                                onClicked:  DhakshaLiveStream.toggle()
                             }
                         }
                     }

@@ -25,6 +25,8 @@
 
 #include "VideoReceiver.h"
 
+#include <atomic>
+
 #include <gst/gst.h>
 
 Q_DECLARE_LOGGING_CATEGORY(VideoReceiverLog)
@@ -96,6 +98,7 @@ public slots:
     virtual void startRecording(const QString& videoFile, FILE_FORMAT format);
     virtual void stopRecording(void);
     virtual void takeScreenshot(const QString& imageFile);
+    void setLiveStreamTap(bool enabled) override { _liveStreamTap = enabled; }
 
 protected slots:
     virtual void _watchdog(void);
@@ -130,6 +133,7 @@ protected:
     static GstPadProbeReturn _eosProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_data);
     static GstPadProbeReturn _keyframeWatch(GstPad* pad, GstPadProbeInfo* info, gpointer user_data);
 
+    std::atomic<bool>   _liveStreamTap{false};
     bool                _streaming;
     bool                _decoding;
     bool                _recording;

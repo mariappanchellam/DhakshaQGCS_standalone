@@ -1,5 +1,9 @@
 #include "DhakshaNativePlayer.h"
 
+#ifdef QGC_GST_STREAMING
+#include "GstLiveStreamer.h"
+#endif
+
 #include <chrono>
 #include <cstring>
 
@@ -447,7 +451,13 @@ void DhakshaNativePlayer::start(const QString& url, bool tcp)
     const std::shared_ptr<DhakshaDecoderCore> decoder = _decoder;
     DhakshaRtspClient::Callbacks callbacks;
     callbacks.format = [decoder](const DhakshaVideoFormat& format) { decoder->startStream(format); };
-    callbacks.accessUnit = [decoder](QByteArray accessUnit, bool keyFrame) {
+    callbacks.accessUnit = [decoder, client = &_client](QByteArray accessUnit, bool keyFrame) {
+#ifdef QGC_GST_STREAMING
+        // The live stream gets the same frames, so the camera sends the video only once over the radio
+        GstLiveStreamer::pushAccessUnit(accessUnit, keyFrame, client->h265());
+#else
+        Q_UNUSED(client)
+#endif
         decoder->queueAccessUnit(std::move(accessUnit), keyFrame);
     };
     _client.start(url, tcp ? DhakshaRtspClient::Transport::Tcp : DhakshaRtspClient::Transport::Udp,

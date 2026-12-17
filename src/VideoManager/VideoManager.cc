@@ -117,6 +117,10 @@ VideoManager::setToolbox(QGCToolbox *toolbox)
 #if defined(QGC_GST_STREAMING)
     _videoReceiver[0] = toolbox->corePlugin()->createVideoReceiver(this);
     _videoReceiver[1] = toolbox->corePlugin()->createVideoReceiver(this);
+    if (_videoReceiver[0]) {
+        // Go Live takes its frames from the main camera's pipeline (see GstLiveStreamer)
+        _videoReceiver[0]->setLiveStreamTap(true);
+    }
 
     connect(_videoReceiver[0], &VideoReceiver::streamingChanged, this, [this](bool active){
         _streaming = active;

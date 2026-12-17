@@ -162,6 +162,16 @@ Item {
         rightTopInset:      instrumentPanel.visible ? instrumentPanel.y + instrumentPanel.height : 0
     }
 
+    // DhakshaGroundControl: stream the main camera to the Dhaksha video server (replaces DhakshaKey)
+    DhakshaLiveButton {
+        anchors.top:        parent.top
+        anchors.topMargin:  parentToolInsets.topEdgeRightInset + _toolsMargin
+        anchors.right:      instrumentPanel.visible ? instrumentPanel.left : parent.right
+        anchors.rightMargin: _toolsMargin
+        z:                  QGroundControl.zOrderWidgets
+        visible:            available && !QGroundControl.videoManager.fullScreen
+    }
+
     TelemetryValuesBar {
         id:                 telemetryPanel
         x:                  recalcXPosition()
